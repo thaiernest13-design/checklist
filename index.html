@@ -251,7 +251,12 @@ async function doExport() {
 }
 function applyBackup(text) {
   try {
-    const d = JSON.parse(text);
+    let t = String(text).trim();
+    if (t[0] !== "{") {            // also accept the same backup encoded as base64 (survives Notes / chat apps)
+      const bin = atob(t.replace(/\s+/g, ""));
+      t = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+    }
+    const d = JSON.parse(t);
     if (!d.routines || !d.log) throw new Error("not a backup");
     if (!confirm("Replace everything on this phone with this backup?")) return false;
     S = d; S.created = S.created || Date.now(); S.settings = S.settings || { dayStart: 6 }; save(); routineId = S.routines[0].id; render();
