@@ -98,10 +98,20 @@ let view = "today", routineId = S.routines[0].id, timer = null, tick = null;
 
 // "Logical" day: the day only rolls over at S.settings.dayStart, so a late night still counts as the same day.
 function today() { const n = new Date(); n.setHours(n.getHours() - S.settings.dayStart); return ds(n); }
-function isDue(item, date) {
+function patternDue(item, date) {
   const r = item.repeat || { type: "daily" };
   if (r.type === "days") return (r.days || []).includes(new Date(date + "T12:00:00").getDay());
   if (r.type === "every") { const n = Math.max(1, r.n || 1); return ((dayNum(date) - dayNum(r.anchor || date)) % n + n) % n === 0; }
+  if (r.type === "cycle") { const n = Math.max(1, r.n || 14); return (r.offsets || []).includes(((dayNum(date) - dayNum(r.anchor || date)) % n + n) % n); }
+  return true;
+}
+// An item can name another item (skipIfDue) that it must never share a day with, e.g. retinol vs. shave days.
+function isDue(item, date) {
+  if (!patternDue(item, date)) return false;
+  if (item.skipIfDue) {
+    const other = S.routines.flatMap((r) => r.items).find((i) => i.id === item.skipIfDue);
+    if (other && patternDue(other, date)) return false;
+  }
   return true;
 }
 const routine = () => S.routines.find((r) => r.id === routineId) || S.routines[0];
@@ -128,6 +138,7 @@ function repeatText(i) {
   const r = i.repeat || { type: "daily" };
   if (r.type === "days") return (r.days || []).map((d) => WD[d]).join(" ");
   if (r.type === "every") return "every " + r.n + " days";
+  if (r.type === "cycle") return "custom pattern";
   return "";
 }
 
@@ -215,7 +226,7 @@ function itemDialog(rid, id) {
   <label>Name</label><input name="text" required value="${esc(it.text)}">
   <label>Wait timer (minutes, 0 = none)</label><input name="timer" type="number" min="0" max="240" value="${it.timer || 0}" inputmode="numeric">
   <label>Notes (optional)</label><textarea name="note" rows="3">${esc(it.note || "")}</textarea>
-  <label>Repeats</label><select name="type"><option value="daily">Every day</option><option value="days">Certain weekdays</option><option value="every">Every N days</option></select>
+  <label>Repeats</label><select name="type"><option value="daily">Every day</option><option value="days">Certain weekdays</option><option value="every">Every N days</option>${rep.type === "cycle" ? '<option value="cycle">Custom pattern (keep as is)</option>' : ""}</select>
   <div id="rdays" class="days" style="margin-top:8px">${WD.map((w, k) => `<label><input type="checkbox" name="wd" value="${k}" ${(rep.days || []).includes(k) ? "checked" : ""}>${w}</label>`).join("")}</div>
   <div id="revery"><label>Every how many days</label><input name="n" type="number" min="1" max="60" value="${rep.n || 2}" inputmode="numeric"><label>Counting from (a day it is due)</label><input name="anchor" type="date" value="${rep.anchor || today()}"></div>
   <div class="row" style="margin-top:16px;gap:8px"><button class="btn bad" value="del" ${id ? "" : "hidden"}>Delete</button><span style="flex:1"></span><button class="btn sec" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok">Save</button></div></form>`;
@@ -231,6 +242,7 @@ function itemDialog(rid, id) {
     const next = { id: id || uid(), text: String(fd.get("text")).trim(), timer: Math.max(0, +fd.get("timer") || 0), note: String(fd.get("note") || "").trim(), repeat: { type } };
     if (!next.text) return;
     if (type === "days") { next.repeat.days = fd.getAll("wd").map(Number); if (!next.repeat.days.length) next.repeat = { type: "daily" }; }
+    if (type === "cycle") next.repeat = rep;
     if (type === "every") { next.repeat.n = Math.max(1, +fd.get("n") || 2); next.repeat.anchor = fd.get("anchor") || today(); }
     if (id) Object.assign(it, next); else r.items.push(next);
     save(); render();
@@ -249,7 +261,7 @@ async function doExport() {
   a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = name; a.click();
   render();
 }
-const VERSION = "3";
+const VERSION = "4";
 function parseBackupText(text) {
   const t = String(text);
   const i = t.indexOf("{"), j = t.lastIndexOf("}");
