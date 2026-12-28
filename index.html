@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Checklist">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Checklist</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--text:#f1f3f7;--mute:#8b93a3;--accent:#4cc38a;--warn:#f0b429;--danger:#ef5b5b}
+@media (prefers-color-scheme:light){:root{--bg:#f4f5f8;--card:#fff;--line:#e2e5ec;--text:#14171f;--mute:#667085;--accent:#1a9d68;--warn:#b7791f;--danger:#d64545}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 96px)}
+h1{font-size:26px;margin:4px 0 2px}
+.sub{color:var(--mute);font-size:14px;margin-bottom:12px}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:10px 0 12px;padding-bottom:2px}
+.seg button{flex:0 0 auto;padding:8px 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:15px}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#08140e;font-weight:600}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0 14px}
+.bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+.item{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:8px;min-height:56px}
+.item .box{flex:0 0 28px;height:28px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-size:17px;color:transparent}
+.item.done .box{background:var(--accent);border-color:var(--accent);color:#08140e}
+.item.done .t{color:var(--mute);text-decoration:line-through}
+.item .t{flex:1;word-break:break-word}
+.item .meta{color:var(--mute);font-size:13px}
+.pill{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:14px;padding:6px 10px;font-size:14px}
+.hint{color:var(--mute);font-size:14px;margin:10px 2px}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding:8px 8px calc(env(safe-area-inset-bottom) + 8px)}
+.tabs button{flex:1;background:none;border:0;color:var(--mute);font-size:14px;padding:8px}
+.tabs button.on{color:var(--accent);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.btn{background:var(--accent);color:#08140e;border:0;border-radius:12px;padding:12px 16px;font-size:16px;font-weight:600}
+.btn.sec{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.bad{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+input,select,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;font-size:16px}
+label{display:block;color:var(--mute);font-size:13px;margin:10px 0 4px}
+.grid{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin-top:8px}
+.grid i{aspect-ratio:1;border-radius:4px;background:var(--line)}
+.grid i.l1{background:#1d4d38}.grid i.l2{background:#2f8a62}.grid i.l3{background:var(--accent)}
+.grid i.none{opacity:.35}
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days label{margin:0;display:flex;align-items:center;gap:4px;color:var(--text);font-size:14px;border:1px solid var(--line);border-radius:10px;padding:6px 9px}
+.days input{width:auto}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(92vw,420px);padding:16px}
+dialog::backdrop{background:#0009}
+.timerbar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 64px);background:var(--warn);color:#201500;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.banner{background:var(--warn);color:#201500;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<script>
+"use strict";
+const KEY = "checklist.v1";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const pad = (n) => String(n).padStart(2, "0");
+const ds = (d) => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const dayNum = (s) => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function defaults() {
+  return {
+    v: 1, lastExport: 0, created: Date.now(),
+    settings: { dayStart: 6 },
+    routines: [
+      { id: uid(), name: "Morning", items: [
+        { id: uid(), text: "Drink water", timer: 0, repeat: { type: "daily" } },
+        { id: uid(), text: "Stretch", timer: 5, repeat: { type: "daily" } } ] },
+      { id: uid(), name: "Evening", items: [
+        { id: uid(), text: "Plan tomorrow", timer: 0, repeat: { type: "daily" } },
+        { id: uid(), text: "Lights out", timer: 0, repeat: { type: "daily" } } ] }
+    ],
+    log: {}
+  };
+}
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.routines && s.log) return s; } catch (e) {}
+  return null;
+}
+let S = load() || defaults();
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+save();
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+
+let view = "today", routineId = S.routines[0].id, timer = null, tick = null;
+
+// "Logical" day: the day only rolls over at S.settings.dayStart, so a late night still counts as the same day.
+function today() { const n = new Date(); n.setHours(n.getHours() - S.settings.dayStart); return ds(n); }
+function isDue(item, date) {
+  const r = item.repeat || { type: "daily" };
+  if (r.type === "days") return (r.days || []).includes(new Date(date + "T12:00:00").getDay());
+  if (r.type === "every") { const n = Math.max(1, r.n || 1); return ((dayNum(date) - dayNum(r.anchor || date)) % n + n) % n === 0; }
+  return true;
+}
+const routine = () => S.routines.find((r) => r.id === routineId) || S.routines[0];
+const doneToday = (item, date) => !!(S.log[date] && S.log[date][item.id]);
+function dueItems(r, date) { return r.items.filter((i) => isDue(i, date)); }
+function ratio(r, date) {
+  const due = dueItems(r, date); if (!due.length) return null;
+  return due.filter((i) => doneToday(i, date)).length / due.length;
+}
+function streak(r) {
+  let d = today(), n = 0, first = true;
+  for (let k = 0; k < 400; k++) {
+    const x = ratio(r, d);
+    if (x === null) { /* nothing due: neutral, skip */ }
+    else if (x === 1) n++;
+    else if (!(first && k === 0)) break;      // today unfinished doesn't break the streak
+    first = false;
+    d = ds(new Date(new Date(d + "T12:00:00").getTime() - 864e5));
+    if (dayNum(d) < dayNum(today()) - 399) break;
+  }
+  return n;
+}
+function repeatText(i) {
+  const r = i.repeat || { type: "daily" };
+  if (r.type === "days") return (r.days || []).map((d) => WD[d]).join(" ");
+  if (r.type === "every") return "every " + r.n + " days";
+  return "";
+}
+
+function render() {
+  const app = $("#app");
+  const date = today();
+  const pretty = new Date(date + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  let h = "";
+  const stale = Date.now() - Math.max(S.lastExport || 0, S.created || 0) > 14 * 864e5;
+  if (view === "today") {
+    const r = routine();
+    const due = dueItems(r, date), done = due.filter((i) => doneToday(i, date)).length;
+    const pct = due.length ? Math.round((done / due.length) * 100) : 0;
+    h += `<h1>${esc(pretty)}</h1><div class="sub">${done} of ${due.length} done · streak ${streak(r)}</div>`;
+    if (stale) h += `<div class="banner">No backup in the last 2 weeks. Open Edit → Backup.</div>`;
+    h += `<div class="seg">${S.routines.map((x) => `<button data-a="routine" data-id="${x.id}" class="${x.id === r.id ? "on" : ""}">${esc(x.name)}</button>`).join("")}</div>`;
+    h += `<div class="bar"><i style="width:${pct}%"></i></div>`;
+    if (!due.length) h += `<div class="hint">Nothing due in this list today.</div>`;
+    due.forEach((i) => {
+      const d = doneToday(i, date);
+      h += `<div class="item ${d ? "done" : ""}" data-a="toggle" data-id="${i.id}"><div class="box">✓</div><div class="t">${esc(i.text)}${i.timer ? `<div class="meta">${i.timer} min wait</div>` : ""}</div>${i.timer && !d ? `<button class="pill" data-a="timer" data-id="${i.id}">⏱ Start</button>` : ""}</div>`;
+    });
+    const hidden = r.items.length - due.length;
+    if (hidden) h += `<div class="hint">${hidden} item${hidden > 1 ? "s" : ""} not due today.</div>`;
+  } else if (view === "history") {
+    h += `<h1>History</h1><div class="sub">Last 28 days, newest on the right</div>`;
+    S.routines.forEach((r) => {
+      h += `<div class="card"><div class="row"><b>${esc(r.name)}</b><span class="meta">streak ${streak(r)}</span></div><div class="grid">`;
+      for (let k = 27; k >= 0; k--) {
+        const d = ds(new Date(new Date(date + "T12:00:00").getTime() - k * 864e5));
+        const x = ratio(r, d);
+        const c = x === null ? "none" : x >= 1 ? "l3" : x >= 0.5 ? "l2" : x > 0 ? "l1" : "";
+        h += `<i class="${c}" title="${d}"></i>`;
+      }
+      h += `</div></div>`;
+    });
+  } else {
+    h += `<h1>Edit</h1><div class="sub">Lists, items, schedule and backup</div>`;
+    S.routines.forEach((r) => {
+      h += `<div class="card"><div class="row"><b>${esc(r.name)}</b><span><button class="pill" data-a="renameR" data-id="${r.id}">Rename</button> <button class="pill" data-a="delR" data-id="${r.id}">Delete</button></span></div>`;
+      r.items.forEach((i, n) => {
+        h += `<div class="row" style="padding:9px 0;border-top:1px solid var(--line)"><div style="flex:1" data-a="editI" data-r="${r.id}" data-id="${i.id}">${esc(i.text)}<div class="meta">${[i.timer ? i.timer + " min timer" : "", repeatText(i)].filter(Boolean).join(" · ")}</div></div><span><button class="pill" data-a="up" data-r="${r.id}" data-id="${i.id}" ${n === 0 ? "disabled" : ""}>↑</button> <button class="pill" data-a="down" data-r="${r.id}" data-id="${i.id}" ${n === r.items.length - 1 ? "disabled" : ""}>↓</button></span></div>`;
+      });
+      h += `<button class="btn sec" style="margin-top:10px;width:100%" data-a="addI" data-r="${r.id}">+ Add item</button></div>`;
+    });
+    h += `<button class="btn sec" style="width:100%;margin-bottom:12px" data-a="addR">+ New list</button>`;
+    h += `<div class="card"><b>Day starts at</b><div class="sub" style="margin:2px 0 8px">Before this hour, you're still on the previous day.</div><select data-a="dayStart">${Array.from({ length: 13 }, (_, k) => `<option value="${k}" ${S.settings.dayStart === k ? "selected" : ""}>${k === 0 ? "Midnight" : k + ":00 AM"}</option>`).join("")}</select></div>`;
+    h += `<div class="card"><b>Backup</b><div class="sub" style="margin:2px 0 8px">Everything is stored only on this phone. Save a backup now and then.${S.lastExport ? " Last: " + new Date(S.lastExport).toLocaleDateString() : ""}</div><div class="row" style="gap:8px"><button class="btn" style="flex:1" data-a="export">Export</button><button class="btn sec" style="flex:1" data-a="import">Import</button></div></div>`;
+  }
+  h += `<div class="tabs">${[["today", "Today"], ["history", "History"], ["edit", "Edit"]].map(([k, n]) => `<button data-a="view" data-id="${k}" class="${view === k ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  if (timer) h += `<div class="timerbar"><span id="tleft"></span><button class="pill" style="background:#fff7" data-a="stopTimer">Stop</button></div>`;
+  app.innerHTML = h;
+  updateTimer();
+}
+
+function toggle(id) {
+  const d = today();
+  S.log[d] = S.log[d] || {};
+  if (S.log[d][id]) delete S.log[d][id]; else S.log[d][id] = Date.now();
+  save(); render();
+}
+function startTimer(id) {
+  const it = S.routines.flatMap((r) => r.items).find((i) => i.id === id); if (!it) return;
+  timer = { text: it.text, end: Date.now() + it.timer * 60000 };
+  clearInterval(tick); tick = setInterval(updateTimer, 500); render();
+}
+function stopTimer() { timer = null; clearInterval(tick); render(); }
+function updateTimer() {
+  if (!timer) return;
+  const left = timer.end - Date.now(), el = $("#tleft");
+  if (left <= 0) { beep(); alert(timer.text + ": time is up"); stopTimer(); return; }
+  if (el) { const s = Math.ceil(left / 1000); el.textContent = timer.text + "  " + Math.floor(s / 60) + ":" + pad(s % 60); }
+}
+function beep() {
+  try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.connect(c.destination); o.frequency.value = 880; o.start(); setTimeout(() => o.stop(), 400); } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+}
+
+function itemDialog(rid, id) {
+  const r = S.routines.find((x) => x.id === rid);
+  const it = id ? r.items.find((i) => i.id === id) : { text: "", timer: 0, repeat: { type: "daily" } };
+  const rep = it.repeat || { type: "daily" };
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<form method="dialog" id="f"><b>${id ? "Edit item" : "New item"}</b>
+  <label>Name</label><input name="text" required value="${esc(it.text)}">
+  <label>Wait timer (minutes, 0 = none)</label><input name="timer" type="number" min="0" max="240" value="${it.timer || 0}" inputmode="numeric">
+  <label>Repeats</label><select name="type"><option value="daily">Every day</option><option value="days">Certain weekdays</option><option value="every">Every N days</option></select>
+  <div id="rdays" class="days" style="margin-top:8px">${WD.map((w, k) => `<label><input type="checkbox" name="wd" value="${k}" ${(rep.days || []).includes(k) ? "checked" : ""}>${w}</label>`).join("")}</div>
+  <div id="revery"><label>Every how many days</label><input name="n" type="number" min="1" max="60" value="${rep.n || 2}" inputmode="numeric"><label>Counting from (a day it is due)</label><input name="anchor" type="date" value="${rep.anchor || today()}"></div>
+  <div class="row" style="margin-top:16px;gap:8px"><button class="btn bad" value="del" ${id ? "" : "hidden"}>Delete</button><span style="flex:1"></span><button class="btn sec" value="cancel" formnovalidate>Cancel</button><button class="btn" value="ok">Save</button></div></form>`;
+  const f = $("#f"), sel = f.type;
+  sel.value = rep.type || "daily";
+  const sync = () => { $("#rdays").style.display = sel.value === "days" ? "flex" : "none"; $("#revery").style.display = sel.value === "every" ? "block" : "none"; };
+  sel.onchange = sync; sync();
+  dlg.onclose = () => {
+    const v = dlg.returnValue;
+    if (v === "del" && id) { if (!confirm("Delete this item?")) return; r.items = r.items.filter((i) => i.id !== id); save(); render(); return; }
+    if (v !== "ok") return;
+    const fd = new FormData(f), type = fd.get("type");
+    const next = { id: id || uid(), text: String(fd.get("text")).trim(), timer: Math.max(0, +fd.get("timer") || 0), repeat: { type } };
+    if (!next.text) return;
+    if (type === "days") { next.repeat.days = fd.getAll("wd").map(Number); if (!next.repeat.days.length) next.repeat = { type: "daily" }; }
+    if (type === "every") { next.repeat.n = Math.max(1, +fd.get("n") || 2); next.repeat.anchor = fd.get("anchor") || today(); }
+    if (id) Object.assign(it, next); else r.items.push(next);
+    save(); render();
+  };
+  dlg.showModal();
+}
+
+async function doExport() {
+  const json = JSON.stringify(S, null, 2), name = "checklist-backup-" + ds(new Date()) + ".json";
+  S.lastExport = Date.now(); save();
+  try {
+    const file = new File([json], name, { type: "application/json" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); render(); return; }
+  } catch (e) { if (e && e.name === "AbortError") { render(); return; } }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([json], { type: "application/json" })); a.download = name; a.click();
+  render();
+}
+function doImport() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/json,.json";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text());
+      if (!d.routines || !d.log) throw new Error("not a backup");
+      if (!confirm("Replace everything on this phone with this backup?")) return;
+      S = d; S.created = S.created || Date.now(); S.settings = S.settings || { dayStart: 6 }; save(); routineId = S.routines[0].id; render();
+    } catch (e) { alert("That file isn't a valid backup."); }
+  };
+  inp.click();
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-a]"); if (!t) return;
+  const a = t.dataset.a, id = t.dataset.id, rid = t.dataset.r;
+  if (a === "view") { view = id; render(); }
+  else if (a === "routine") { routineId = id; render(); }
+  else if (a === "toggle") { if (!e.target.closest("button")) toggle(id); }
+  else if (a === "timer") { startTimer(id); }
+  else if (a === "stopTimer") stopTimer();
+  else if (a === "addI") itemDialog(rid, null);
+  else if (a === "editI") itemDialog(rid, id);
+  else if (a === "up" || a === "down") {
+    const r = S.routines.find((x) => x.id === rid), k = r.items.findIndex((i) => i.id === id), j = a === "up" ? k - 1 : k + 1;
+    if (j >= 0 && j < r.items.length) { [r.items[k], r.items[j]] = [r.items[j], r.items[k]]; save(); render(); }
+  }
+  else if (a === "addR") { const n = (prompt("Name of the new list") || "").trim(); if (n) { const r = { id: uid(), name: n, items: [] }; S.routines.push(r); save(); render(); } }
+  else if (a === "renameR") { const r = S.routines.find((x) => x.id === id), n = (prompt("New name", r.name) || "").trim(); if (n) { r.name = n; save(); render(); } }
+  else if (a === "delR") { if (S.routines.length > 1 && confirm("Delete this whole list and its items?")) { S.routines = S.routines.filter((x) => x.id !== id); routineId = S.routines[0].id; save(); render(); } else if (S.routines.length <= 1) alert("Keep at least one list."); }
+  else if (a === "export") doExport();
+  else if (a === "import") doImport();
+});
+document.addEventListener("change", (e) => {
+  if (e.target.dataset.a === "dayStart") { S.settings.dayStart = +e.target.value; save(); render(); }
+});
+// Re-evaluate the day when the app is reopened.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) render(); });
+render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
